@@ -1,9 +1,10 @@
+<a name="english"></a>
 <h1 align="center">ANYQUIZ</h1>
 
 <p align="center">
-  <b>영어 문제지를 넣으면 같은 형식의 새 문제지를 만드는 스킬</b><br/>
-  Agent Skill for Claude: turn your English test paper into a new one in the same format<br/>
-  <sub>교사·강사·학습자가 자기 자료로 변형 문제를 만드는 용도입니다</sub>
+  <b>Turn your own English test paper into a new one in the same format</b><br/>
+  An Agent Skill for Claude, for teachers, tutors, and learners<br/>
+  <sub>영어 문제지를 넣으면 같은 형식의 새 문제지를 만드는 스킬</sub>
 </p>
 
 <p align="center">
@@ -14,6 +15,231 @@
 </p>
 
 <p align="center">
+  <b>English</b> · <a href="#한국어">한국어</a>
+</p>
+
+<p align="center">
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#how-to-use">How to use</a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#how-reliable-is-it">Reliability</a> ·
+  <a href="#known-limits">Limits</a>
+</p>
+
+<p align="center">
+  <img src="docs/before-after.png" alt="Left: the original test paper. Right: the new paper generated from it, in the same format." width="900"/>
+</p>
+<p align="center"><sub>Real output from a test run. Left: the original paper. Right: the paper the skill generated from it.<br/>실제 실행 결과입니다. 왼쪽이 원본, 오른쪽이 스킬이 만든 새 문제지입니다.</sub></p>
+
+---
+
+Give it an English test paper and it writes **a new paper in the same format**. Give it an English passage and it writes **questions on that passage**. It runs in tools that read the [Agent Skills](https://agentskills.io) standard, such as Claude, Claude Code, and Codex.
+
+> [!NOTE]
+> Status: 0.3.2, the first public version. What has been measured, and what has not, is under [How reliable is it](#how-reliable-is-it).
+
+## What it does
+
+| Mode | You give | You get |
+| :- | :- | :- |
+| **`format`** | An English test paper (text PDF or text) | A new paper with the same question types, number of items, level, scoring, and option style, plus an answer key with explanations |
+| **`passage`** | An English passage | Questions on that passage, with the passage printed unchanged (default: main idea, detail, inference, title, blank) |
+| **`vocab`** | An English text, or a level and a topic | A vocabulary list (word, part of speech, meaning; example sentences on request) |
+
+Three families of question types are supported.
+
+| Family | Types |
+| :- | :- |
+| Cloze | Single-word blank, choose among (A)(B)(C), fill in from a word box |
+| Vocabulary | Word list, write the meaning, synonym matching, definition matching |
+| Reading | Main idea and topic, title, blank inference, detail match, reference, implied meaning, inference, sentence order, sentence insertion, irrelevant sentence, summary |
+
+The instructions and explanations follow the language of your original paper, Korean or English. Output is Markdown with the paper and the answer key separated, and a Word (DOCX) file on request.
+
+<p align="center">
+  <img src="docs/preview.png" alt="Example output: the paper on the left, the answer key with explanations on the right" width="820"/>
+</p>
+<p align="center"><sub>Example output exported to Word: the paper, and its answer key with explanations.</sub></p>
+
+## Install
+
+### Claude (web and desktop app)
+
+You do not need to install Python. The scripts run in Claude's own sandbox.
+
+1. Download `ANYQUIZ-x.y.z.zip` from [Releases](https://github.com/dhkim0066/ANYQUIZ/releases). Do not unzip it. The **Code → Download ZIP** button on the repository page is the whole repository and will not upload as a skill.
+2. In **Settings > Capabilities**, check that "Code execution and file creation" is on.
+3. Open the **Plugins** screen, select **Add**, then **Upload plugin**, and choose the zip.
+4. When `anyquiz-english` shows as added, you are done. Start a new chat, attach a paper, and ask.
+
+> [!TIP]
+> Step 3 was checked on the Korean interface in November 2026, so the English labels may differ slightly. If your screen is different, look for **Customize > Skills**, then `+` → "Create skill" → "Upload a skill".
+
+<details>
+<summary><b>Use it in Claude Code</b></summary>
+
+<br/>
+
+```bash
+git clone https://github.com/dhkim0066/ANYQUIZ.git
+pip install -U "pdfplumber>=0.11.9" "pypdf>=6.21.4" jsonschema python-docx
+```
+
+Link the skill folder from the project where you want to use it.
+
+```bash
+mkdir -p .claude/skills
+ln -s /path/to/ANYQUIZ/skills/anyquiz-english .claude/skills/anyquiz-english
+```
+
+On Windows, `ln -s` makes a copy instead of a link. Use this in Command Prompt.
+
+```
+mkdir .claude\skills
+mklink /J .claude\skills\anyquiz-english C:\path\to\ANYQUIZ\skills\anyquiz-english
+```
+
+In a session, type `/anyquiz-english` or ask in plain words, for example "Make a new paper in the same format as this one."
+
+> [!WARNING]
+> **The version floors are there for a reason.** Older versions of the PDF library (pdfminer.six, used by pdfplumber) have a flaw that lets a crafted PDF run arbitrary code (CVE-2025-64512). If you installed these libraries earlier, upgrade with the command above, especially before opening PDFs you received from someone else.
+
+</details>
+
+<details>
+<summary><b>Use it in Codex</b></summary>
+
+<br/>
+
+Put the skill folder under `.agents/skills/` in your repository. Install the dependencies as for Claude Code.
+
+```bash
+mkdir -p .agents/skills
+cp -r /path/to/ANYQUIZ/skills/anyquiz-english .agents/skills/
+```
+
+</details>
+
+<br/>
+
+Development and measurement were done in Claude Code on Windows. In the Claude app, one paper has been generated end to end from an uploaded zip (PDF in, Word out). It has not been installed in Codex yet.
+
+## How to use
+
+Attach a paper or a passage and ask the way you normally would.
+
+```
+Make a new paper in the same format as this one (exam.pdf). Keep the same number of items.
+```
+
+```
+Write 5 reading questions on this passage. Options ①–⑤.
+```
+
+```
+Make a vocabulary list of 20 B1-level words on the environment. Meanings in Korean.
+```
+
+The skill first shows a table with its analysis of your paper and waits for your confirmation. One paper takes a few minutes.
+
+### What you can and cannot give it
+
+| | |
+| :- | :- |
+| ✅ Works | PDFs that contain text, pasted text, `.txt`, `.md`. Two-column PDFs are read too. Papers without an answer key are fine. |
+| ❌ Does not work | **Scanned image PDFs, listening tests, subjects other than English.** The skill says so and stops. |
+
+- Underlines and boxes are lost when text is read from a PDF. If a question says "the underlined part", the skill infers the target from context, so check it once in the analysis table.
+- **Papers that mix in other question types**, such as grammar or written-response items, are accepted. Those items are still generated, but without the writing rules and checks, so they are listed at the top of the output as out of scope. Read those items yourself before using the paper.
+
+## How it works
+
+It does not write the paper in one pass. Analysis, generation, and verification are separate steps, and items that fail verification are regenerated up to twice.
+
+```mermaid
+flowchart LR
+    A["Paper or passage<br/>(PDF, text)"] --> B["<b>1. Analyze</b><br/>record the format"]
+    B --> C["<b>2. Generate</b><br/>new passages and items"]
+    C --> D{"<b>3. Verify</b>"}
+    D -- "pass" --> E["<b>4. Output</b><br/>Markdown · Word"]
+    D -. "regenerate if a check fails" .-> C
+```
+
+1. **Analyze**: the format of the original (types, number of items, level, scoring, language of instructions, option style) is recorded in a fixed schema. Nothing that is not in the original is added.
+2. **Generate**: new passages and items are written to that schema. The subject matter follows the original; the sentences are not reused.
+3. **Verify**: three checks.
+   - A script compares the format with the original.
+   - A script measures overlap with the original sentences (six consecutive words, under 15%).
+   - A separate solver, who cannot see the key, solves the paper again. If its answer differs from the key, or two answers are possible, that item is regenerated.
+4. **Output**: items that still have an objection after two fixes are not dropped. They are listed at the top as needing review.
+
+## How reliable is it
+
+These numbers come from four papers that were never used while building the skill, run five times each, twenty runs in total (0.3.1). The method and full results are in [docs/measurement.md](docs/measurement.md) (Korean).
+
+| Measured | Result |
+| :- | :- |
+| Papers that passed all five runs | **4 of 4** |
+| Answer keys confirmed by an independent re-solve | **255 of 255 items** |
+| Overlap with the original sentences | **0.8% at most** |
+| Tokens per paper | about 160,000 |
+
+In the final check before release (0.3.2), six papers, one passage, and one vocabulary list with no input were each run once. All eight runs passed the checks, and the solver's answers matched the key on all 68 items. Each was run only once.
+
+The checks themselves were tested. On papers with 12 defects planted on purpose, the solver caught 11, and it raised no objection on the 26 items without defects.
+
+**What these numbers do not guarantee:**
+
+- No person has graded the output carefully. The author read four generated papers and found no problem; that is all.
+- Subtle defects were not tested, such as a wrong option that is only slightly worse than the answer, or English that is awkward but not wrong.
+- An item whose answer has no clear basis in the passage, yet can be reached by elimination, may slip through.
+- Those four papers had no out-of-scope items. The quality of grammar and written-response items has not been measured.
+- The `passage` and `vocab` modes have only been run a few times. Nobody re-checks the meanings and parts of speech in a vocabulary list.
+
+> [!IMPORTANT]
+> **The output is a draft.** Read the answers and the English once before you give it to students.
+
+## Known limits
+
+- If you generate from the same paper several times, the storylines of the passages can come out similar: different sentences, same story. A one-sentence item can come out nearly identical.
+- How closely a new passage resembles the original is not checked. Instead, the skill shows a one-line summary of the original and the new passage side by side, so you can judge the resemblance yourself.
+- English only.
+- Fine details such as table headers, the wording of the score table, and grading-criteria paragraphs come out slightly different from the original.
+- A vocabulary table that has its own numbering, separate from the item numbers, gets a single item number. Its row in the score table also prints differently from the original.
+- Elements with no place in the schema, such as a note in the paper header, a grading-criteria line, or a title attached to a passage, are dropped or placed elsewhere.
+- A vocabulary list made without input does not print the topic and level you asked for, and there is no reference list to check whether the words fit that level.
+- New passages are written by the model. It is told not to use real people or real figures, but facts are not guaranteed.
+
+## Terms of use
+
+This skill is a tool for making practice and test variations from **material you own or are permitted to use**. Do not use it to copy or redistribute other people's work.
+
+- The papers and passages you upload are processed only within your own session. The skill does not store files or send them anywhere.
+- You are responsible for reviewing the output and for how you use it.
+
+## Repository layout
+
+| Path | Contents |
+| :- | :- |
+| [`skills/anyquiz-english/`](skills/anyquiz-english/) | The skill: `SKILL.md`, writing rules (`references/`), scripts (`scripts/`) |
+| [`docs/measurement.md`](docs/measurement.md) | Measurement method and results (Korean) |
+
+The skill calls the scripts itself. To try one directly, run it with `--help`.
+
+## License
+
+[MIT](LICENSE)
+
+---
+
+# 한국어
+
+<p align="center">
+  <a href="#english">English</a> · <b>한국어</b>
+</p>
+
+<p align="center">
   <a href="#할-수-있는-것">할 수 있는 것</a> ·
   <a href="#설치">설치</a> ·
   <a href="#쓰는-법">쓰는 법</a> ·
@@ -21,13 +247,6 @@
   <a href="#얼마나-믿을-수-있는가">신뢰도</a> ·
   <a href="#알려진-한계">한계</a>
 </p>
-
-<p align="center">
-  <img src="docs/preview.png" alt="예시 출력: 왼쪽은 문제지, 오른쪽은 정답과 해설" width="880"/>
-</p>
-<p align="center"><sub>예시 출력을 Word로 내보낸 모습입니다. 왼쪽이 문제지, 오른쪽이 정답·해설입니다.</sub></p>
-
----
 
 영어 문제지를 넣으면 **같은 형식의 새 문제지**를, 영어 지문을 넣으면 **그 지문으로 만든 문제**를 냅니다. [Agent Skills](https://agentskills.io) 표준을 읽는 도구(Claude, Claude Code, Codex 등)에서 씁니다.
 
