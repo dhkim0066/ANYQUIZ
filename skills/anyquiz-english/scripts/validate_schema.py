@@ -12,9 +12,11 @@ file.json 하나만 주면 그 파일의 role에 맞춰 검사합니다.
   - role: generated  위에 더해 정답·해설·오답 이유의 존재와 작성 규칙(보기 길이, 정답 분포 등)을 검사합니다.
 
 --compare  두 파일을 각각 검사한 뒤, 형식이 같은지 비교합니다 (schema.md "원본과 생성물의 형식 비교").
---stats    지문 단어 수, 문단 수, 문장 평균 길이, 보기 낱말 수를 문항별로 출력합니다. JSON에 적지 않고 여기서 봅니다.
+--stats    지문 단어 수, 문단 수, 문장 평균 길이, 문장 길이의 폭(표준편차), 긴 낱말(8자 이상)의 비율,
+           낱말의 가짓수(이어진 50낱말 안에서 서로 다른 낱말의 비율), 보기 낱말 수를 문항별로 출력합니다.
+           JSON에 적지 않고 여기서 봅니다.
            구조 검사를 하지 않으므로 수준(level)을 아직 정하지 않은 파일에도 쓸 수 있습니다.
-           .json이 아닌 글 파일을 주면 그 글의 낱말 수와 문장 평균 길이만 냅니다(단어집 모드의 입력 글).
+           .json이 아닌 글 파일을 주면 그 글의 낱말 수, 문장 평균 길이, 문장 길이의 폭, 긴 낱말의 비율, 낱말의 가짓수만 냅니다.
 
 --words-in 입력 글에서 단어를 뽑은 단어집일 때, 표제어가 실제로 그 글에 있는지 봅니다. 못 찾은 단어는 주의로 알립니다
            (불규칙 변화형은 가려내지 못하므로 직접 확인).
@@ -55,6 +57,8 @@ UNDERLINE = re.compile(r"(?<!_)__(?!_)(.+?)(?<!_)__(?!_)")
 SAYS_UNDERLINE = re.compile(r"밑줄|underlined", re.I)
 WORD = re.compile(r"[A-Za-z]+(?:['’\-][A-Za-z]+)*")
 MARKER = re.compile(r"\((?:[A-Za-z]|\d{1,3})\)")
+PLAIN_WORD = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)?")
+LONG_WORD = 8          # 이 글자 수 이상이면 "긴 낱말"
 COMBO_SPLIT = re.compile(r"\s*[–—－]\s*|\s+-\s+")
 
 
@@ -73,6 +77,35 @@ def opt_len(o: str) -> int:
 def sentence_lengths(it: dict) -> list[int]:
     text = " ".join(x for x in (it.get("given"), it.get("passage")) if x)
     return [len(en_words(s)) for s in re.split(r"(?<=[.!?])\s+", text) if len(en_words(s)) >= 3]
+
+
+def sentence_spread(lengths: list[int]) -> float | None:
+    """문장 길이의 표준편차. 문장이 넷보다 적으면 재지 않는다."""
+    return statistics.pstdev(lengths) if len(lengths) >= 4 else None
+
+
+def long_word_counts(it: dict) -> tuple[int, int]:
+    """(8자 이상인 낱말 수, 낱말 수). 붙임표로 이은 말은 조각마다 따로 센다."""
+    text = MARKER.sub(" ", " ".join(x for x in (it.get("given"), it.get("passage")) if x))
+    words = PLAIN_WORD.findall(text)
+    return sum(1 for w in words if len(w.replace("'", "").replace("’", "")) >= LONG_WORD), len(words)
+
+
+def long_word_share(it: dict) -> float | None:
+    """긴 낱말의 비율. 글이 60낱말보다 짧으면 재지 않는다(낱말 몇 개에 값이 크게 흔들린다)."""
+    k, n = long_word_counts(it)
+    return k / n if n >= 60 else None
+
+
+def word_variety(it: dict, window: int = 50) -> float | None:
+    """낱말의 가짓수: 이어진 50낱말마다 서로 다른 낱말의 비율을 내어 평균한 값. 글이 100낱말보다 짧으면 재지 않는다.
+    같은 낱말을 되풀이하는 글은 낮고, 같은 뜻을 다른 낱말로 돌려 쓰는 글은 높다."""
+    text = MARKER.sub(" ", " ".join(x for x in (it.get("given"), it.get("passage")) if x))
+    toks = [w.lower() for w in PLAIN_WORD.findall(text)]
+    if len(toks) < 100:
+        return None
+    n = len(toks) - window + 1
+    return sum(len(set(toks[i:i + window])) for i in range(n)) / (n * window)
 
 
 def paragraph_count(it: dict) -> int:
@@ -590,6 +623,26 @@ def compare_errors(src: dict, gen: dict) -> list[str]:
             avg_a, avg_b = sum(sl_a) / len(sl_a), sum(sl_b) / len(sl_b)
             if abs(avg_b - avg_a) > avg_a * 0.25:
                 WARNINGS.append(f"{tag}: 문장 평균 길이 {avg_a:.1f} → {avg_b:.1f}단어 (±25% 초과). 수준이 달라졌을 수 있음")
+            sd_a, sd_b = sentence_spread(sl_a), sentence_spread(sl_b)
+            if sd_a is not None and sd_b is not None:
+                if sd_a >= 4 and sd_b < sd_a * 0.6:
+                    WARNINGS.append(f"{tag}: 문장 길이의 폭(표준편차) {sd_a:.1f} → {sd_b:.1f}. 문장이 원본보다 고르게 쓰였음. "
+                                    "긴 문장과 짧은 문장을 원본처럼 섞음")
+                elif sd_b > sd_a * 1.6 and sd_b - sd_a >= 2:
+                    WARNINGS.append(f"{tag}: 문장 길이의 폭(표준편차) {sd_a:.1f} → {sd_b:.1f}. 문장 길이가 원본보다 들쭉날쭉함. "
+                                    "원본이 고른 글이면 새 지문도 고르게 씀")
+            lw_a, lw_b = long_word_share(a), long_word_share(b)
+            if lw_a is not None and lw_b is not None:
+                if lw_a - lw_b >= 0.04 and lw_b < lw_a * 0.7:
+                    WARNINGS.append(f"{tag}: 긴 낱말(8자 이상) 비율 {lw_a:.0%} → {lw_b:.0%}. 낱말이 원본보다 쉬워졌음 "
+                                    "(references/subject-english.md 3절)")
+                elif lw_b - lw_a >= 0.05 and lw_b > lw_a * 1.35:
+                    WARNINGS.append(f"{tag}: 긴 낱말(8자 이상) 비율 {lw_a:.0%} → {lw_b:.0%}. 낱말이 원본보다 어려워졌음 "
+                                    "(references/subject-english.md 3절)")
+            wv_a, wv_b = word_variety(a), word_variety(b)
+            if wv_a is not None and wv_b is not None and wv_b - wv_a >= 0.06:
+                WARNINGS.append(f"{tag}: 낱말의 가짓수 {wv_a:.2f} → {wv_b:.2f}. 같은 대상을 여러 낱말로 돌려 썼음. "
+                                "원본처럼 같은 낱말을 되풀이함 (references/subject-english.md 3절)")
         if b.get("passage_group"):
             seen_groups.add(b["passage_group"])
         if not set(a["topic_tags"]) & set(b["topic_tags"]):
@@ -610,13 +663,44 @@ def all_sentence_lengths(exam: dict) -> list[int]:
     return out
 
 
+def all_long_word_share(exam: dict) -> float | None:
+    k = n = 0
+    seen: set[str] = set()
+    for it in exam.get("items", []):
+        g = it.get("passage_group")
+        if g and g in seen:
+            continue
+        if g:
+            seen.add(g)
+        a, b = long_word_counts(it)
+        if b >= 25:  # 한 문장짜리 문항은 뺀다
+            k, n = k + a, n + b
+    return k / n if n >= 100 else None
+
+
+def all_word_variety(exam: dict) -> float | None:
+    """지문마다 잰 낱말의 가짓수의 평균. 잴 수 있는 지문이 셋보다 적으면 내지 않는다."""
+    vals: list[float] = []
+    seen: set[str] = set()
+    for it in exam.get("items", []):
+        g = it.get("passage_group")
+        if g and g in seen:
+            continue
+        if g:
+            seen.add(g)
+        v = word_variety(it)
+        if v is not None:
+            vals.append(v)
+    return sum(vals) / len(vals) if len(vals) >= 3 else None
+
+
 def stats(exam: dict) -> None:
     """구조 검사 없이 센다. 수준(level)을 아직 적지 않은 파일도 받는다."""
     print(f"{exam.get('title', '(제목 없음)')}  [{exam.get('role', '?')}, 발문 {exam.get('language', '?')}, "
           f"보기 표기 {exam.get('option_marker', '?')}, 수준 {exam.get('source_level', '미정')}]")
     seen: set[str] = set()
     all_sent: list[int] = []
-    print(f"{'id':>3}  {'type/subtype':<26} {'지문':>5} {'문단':>4} {'문장평균':>7}  보기 낱말 수")
+    print(f"{'id':>3}  {'type/subtype':<26} {'지문':>5} {'문단':>4} {'문장평균':>7} {'문장폭':>6} {'긴낱말':>6} {'가짓수':>6}  보기 낱말 수")
     for it in exam.get("items", []):
         g = it.get("passage_group")
         sents = sentence_lengths(it)
@@ -625,6 +709,10 @@ def stats(exam: dict) -> None:
         if g:
             seen.add(g)
         avg = f"{sum(sents) / len(sents):.1f}" if sents else "-"
+        sd, lw, wv = sentence_spread(sents), long_word_share(it), word_variety(it)
+        sd_s = f"{sd:.1f}" if sd is not None else "-"
+        lw_s = f"{lw:.0%}" if lw is not None else "-"
+        wv_s = f"{wv:.2f}" if wv is not None else "-"
         opts = it.get("options")
         o = str([opt_len(x) for x in opts]) if opts else ""
         extra = ""
@@ -641,12 +729,22 @@ def stats(exam: dict) -> None:
         if it.get("type") == "other":
             extra += f"  지원 범위 밖({it.get('other_label', '?')})"
         kind = f"{it.get('type', '?')}/{it.get('subtype', '?')}"
-        print(f"{it.get('id', '?'):>3}  {kind:<26} {passage_words(it) or '-':>5} {paragraph_count(it) or '-':>4} {avg:>7}  "
+        print(f"{it.get('id', '?'):>3}  {kind:<26} {passage_words(it) or '-':>5} {paragraph_count(it) or '-':>4} {avg:>7} "
+              f"{sd_s:>6} {lw_s:>6} {wv_s:>6}  "
               f"{o}{extra}{'  [' + g + ']' if g else ''}")
     if all_sent:
         print(f"\n전체 문장 평균 길이 {sum(all_sent) / len(all_sent):.1f}단어 ({len(all_sent)}문장). "
               "수준 판단은 references/subject-english.md 1절 참고")
+    lw_all = all_long_word_share(exam)
+    if lw_all is not None:
+        print(f"전체 긴 낱말(8자 이상) 비율 {lw_all:.1%}")
     print("지문 단어 수는 영어 낱말만 셉니다(주어진 글 포함, 빈칸·기호·각주 제외). 생성물의 목표는 이 값의 ±20%입니다.")
+    wv_all = all_word_variety(exam)
+    if wv_all is not None:
+        print(f"전체 낱말의 가짓수 {wv_all:.3f}")
+    print("문장폭은 문장 길이의 표준편차(문장 넷 이상), 긴낱말은 8자 이상인 낱말의 비율(60낱말 이상), "
+          "가짓수는 이어진 50낱말 안에서 서로 다른 낱말의 비율(100낱말 이상)입니다.")
+    print("새 지문은 세 값을 원본과 같게 맞춥니다. 모자라도 넘쳐도 안 됩니다(references/subject-english.md 2절, 3절).")
 
 
 def report(errs: list[str]) -> int:
@@ -679,8 +777,11 @@ def main() -> int:
                 print(f"읽을 수 없음: {args[1]}: {e}", file=sys.stderr)
                 return 1
             sents = sentence_lengths({"passage": text})
+            sd, lw, wv = sentence_spread(sents), long_word_share({"passage": text}), word_variety({"passage": text})
+            more = ((f", 문장 길이의 폭 {sd:.1f}" if sd is not None else "") + (f", 긴 낱말 비율 {lw:.0%}" if lw is not None else "")
+                    + (f", 낱말의 가짓수 {wv:.2f}" if wv is not None else ""))
             print(f"{args[1]}: 영어 낱말 {len(en_words(text))}개, 문장 {len(sents)}개, "
-                  f"문장 평균 길이 {sum(sents) / len(sents):.1f}단어" if sents else f"{args[1]}: 영어 문장을 찾지 못함")
+                  f"문장 평균 길이 {sum(sents) / len(sents):.1f}단어{more}" if sents else f"{args[1]}: 영어 문장을 찾지 못함")
             print("수준 판단은 references/subject-english.md 1절 참고. 문제지를 통째로 넣으면 보기·발문도 함께 세어집니다.")
             return 0
         stats(load(args[1]))
@@ -698,6 +799,21 @@ def main() -> int:
                 ma, mb = sum(a) / len(a), sum(b) / len(b)
                 print(f"참고: 문제지 전체 문장 평균 길이 {ma:.1f} → {mb:.1f}단어 ({(mb - ma) / ma:+.0%}). "
                       "한 문장짜리 문항은 문항별 주의에 걸리지 않으므로 이 값으로 봅니다.")
+            la, lb = all_long_word_share(src), all_long_word_share(gen)
+            if la is not None and lb is not None:
+                print(f"참고: 문제지 전체 긴 낱말(8자 이상) 비율 {la:.1%} → {lb:.1%} (원본의 {lb / la:.2f}배). "
+                      "목표는 0.85~1.15배입니다.")
+                if lb < la * 0.85 and la - lb >= 0.02:
+                    WARNINGS.append(f"문제지 전체: 긴 낱말 비율 {la:.1%} → {lb:.1%} (원본의 {lb / la:.2f}배). "
+                                    "지문마다는 걸리지 않아도 전체로 쉬워졌음")
+                elif lb > la * 1.15 and lb - la >= 0.02:
+                    WARNINGS.append(f"문제지 전체: 긴 낱말 비율 {la:.1%} → {lb:.1%} (원본의 {lb / la:.2f}배). "
+                                    "지문마다는 걸리지 않아도 전체로 어려워졌음")
+            va, vb = all_word_variety(src), all_word_variety(gen)
+            if va is not None and vb is not None:
+                print(f"참고: 문제지 전체 낱말의 가짓수 {va:.3f} → {vb:.3f}. 원본보다 0.025 넘게 높으면 같은 말을 돌려 쓴 것입니다.")
+                if vb - va >= 0.025:
+                    WARNINGS.append(f"문제지 전체: 낱말의 가짓수 {va:.3f} → {vb:.3f}. 새 지문이 원본보다 낱말을 덜 되풀이함")
         return report(errs)
     if args[0] == "--words-in":
         if len(args) < 3:

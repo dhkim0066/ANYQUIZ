@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-0.3.2-2f6feb"/>
+  <img alt="version" src="https://img.shields.io/badge/version-0.4.2-2f6feb"/>
   <img alt="license" src="https://img.shields.io/badge/license-MIT-3fb950"/>
   <img alt="Agent Skills" src="https://img.shields.io/badge/Agent_Skills-compatible-8957e5"/>
   <img alt="subject" src="https://img.shields.io/badge/subject-English-f0883e"/>
@@ -37,7 +37,7 @@
 Give it an English test paper and it writes **a new paper in the same format**. Give it an English passage and it writes **questions on that passage**. It runs in tools that read the [Agent Skills](https://agentskills.io) standard, such as Claude, Claude Code, and Codex.
 
 > [!NOTE]
-> Status: 0.3.2, the first public version. What has been measured, and what has not, is under [How reliable is it](#how-reliable-is-it).
+> Status: 0.4.2. New in this version: a new passage now follows the original more closely in word level, in how much its sentence lengths vary, and in how it ends. What has been measured, and what has not, is under [How reliable is it](#how-reliable-is-it).
 
 ## What it does
 
@@ -167,9 +167,9 @@ flowchart LR
 ```
 
 1. **Analyze**: the format of the original (types, number of items, level, scoring, language of instructions, option style) is recorded in a fixed schema. Nothing that is not in the original is added.
-2. **Generate**: new passages and items are written to that schema. The subject matter follows the original; the sentences are not reused.
+2. **Generate**: new passages and items are written to that schema. The subject matter follows the original; the sentences are not reused. A script measures each original passage (sentence length and how much it varies, share of long words, how often words repeat), and the new passage is written to those values.
 3. **Verify**: three checks.
-   - A script compares the format with the original.
+   - A script compares the format with the original. It also warns when a new passage has drifted from its original: easier or harder words, more even sentences, or less repetition.
    - A script measures overlap with the original sentences (six consecutive words, under 15%).
    - A separate solver, who cannot see the key, solves the paper again. If its answer differs from the key, or two answers are possible, that item is regenerated.
 4. **Output**: items that still have an objection after two fixes are not dropped. They are listed at the top as needing review.
@@ -189,6 +189,17 @@ In the final check before release (0.3.2), six papers, one passage, and one voca
 
 The checks themselves were tested. On papers with 12 defects planted on purpose, the solver caught 11, and it raised no objection on the 26 items without defects.
 
+**How closely a new passage follows its original (0.4.2).** Each new passage was paired with the original passage in the same slot, 33 pairs from three papers of 11 items, run once each.
+
+| Measured (average of 33 passages) | Original | 0.3.2 | 0.4.2 |
+| :- | -: | -: | -: |
+| Sentence length, words | 19.7 | 19.7 | 19.2 |
+| Spread of sentence length (standard deviation) | 8.6 | 6.0 | 8.5 |
+| Share of long words (8 letters or more) | 17.1% | 9.9% | 17.1% |
+| Share of elementary-level words | 61.3% | 69.6% | 65.5% |
+
+In 0.3.2 the new passages had easier words and more even sentences than their originals. 0.4.2 closes most of that gap, but its words are still a little easier than the original's. The answer keys were re-solved independently and matched on all 33 items. "Elementary-level words" are the words marked for elementary school in the basic vocabulary of the Korean national curriculum (2015); the skill does not use that list, so it serves as an outside check.
+
 **What these numbers do not guarantee:**
 
 - No person has graded the output carefully. The author read four generated papers and found no problem; that is all.
@@ -196,6 +207,8 @@ The checks themselves were tested. On papers with 12 defects planted on purpose,
 - An item whose answer has no clear basis in the passage, yet can be reached by elimination, may slip through.
 - Those four papers had no out-of-scope items. The quality of grammar and written-response items has not been measured.
 - The `passage` and `vocab` modes have only been run a few times. Nobody re-checks the meanings and parts of speech in a vocabulary list.
+- The twenty-run measurement above was made on 0.3.1 and has not been repeated on 0.4.2. On 0.4.2 only the same-format mode was run, once per paper.
+- No one has tested whether a human reader can tell a new passage from an original. A model of the same family could, when shown the two side by side.
 
 > [!IMPORTANT]
 > **The output is a draft.** Read the answers and the English once before you give it to students.
@@ -204,6 +217,8 @@ The checks themselves were tested. On papers with 12 defects planted on purpose,
 
 - If you generate from the same paper several times, the storylines of the passages can come out similar: different sentences, same story. A one-sentence item can come out nearly identical.
 - How closely a new passage resembles the original is not checked. Instead, the skill shows a one-line summary of the original and the new passage side by side, so you can judge the resemblance yourself.
+- New passages use slightly easier words than the original (see the table above).
+- Named people, figures, and sources appear less often than in passages taken from books, because the skill is told not to invent them.
 - English only.
 - Fine details such as table headers, the wording of the score table, and grading-criteria paragraphs come out slightly different from the original.
 - A vocabulary table that has its own numbering, separate from the item numbers, gets a single item number. Its row in the score table also prints differently from the original.
@@ -251,7 +266,7 @@ The skill calls the scripts itself. To try one directly, run it with `--help`.
 영어 문제지를 넣으면 **같은 형식의 새 문제지**를, 영어 지문을 넣으면 **그 지문으로 만든 문제**를 냅니다. [Agent Skills](https://agentskills.io) 표준을 읽는 도구(Claude, Claude Code, Codex 등)에서 씁니다.
 
 > [!NOTE]
-> 상태: 0.3.2, 첫 공개 버전입니다. 지금까지 잰 것과 재지 못한 것은 [얼마나 믿을 수 있는가](#얼마나-믿을-수-있는가)에 적었습니다.
+> 상태: 0.4.2입니다. 이번 버전에서 새 지문이 낱말의 수준, 문장 길이가 들쭉날쭉한 정도, 글을 끝맺는 방식에서 원본을 더 가깝게 따라갑니다. 지금까지 잰 것과 재지 못한 것은 [얼마나 믿을 수 있는가](#얼마나-믿을-수-있는가)에 적었습니다.
 
 ## 할 수 있는 것
 
@@ -376,9 +391,9 @@ flowchart LR
 ```
 
 1. **분석**: 원본의 형식(유형, 문항 수, 수준, 배점, 발문 언어, 보기 표기)을 정해진 틀로 적습니다. 원본에 없는 것은 지어 넣지 않습니다.
-2. **생성**: 그 틀에 맞춰 지문과 문항을 새로 씁니다. 소재는 원본을 따르고 문장은 다시 쓰지 않습니다.
+2. **생성**: 그 틀에 맞춰 지문과 문항을 새로 씁니다. 소재는 원본을 따르고 문장은 다시 쓰지 않습니다. 원본 지문마다 문장 길이와 그 폭, 긴 낱말의 비율, 낱말을 되풀이하는 정도를 스크립트가 재고, 새 지문은 그 값에 맞춰 씁니다.
 3. **검증**: 세 가지를 합니다.
-   - 형식이 원본과 같은지 스크립트가 비교합니다.
+   - 형식이 원본과 같은지 스크립트가 비교합니다. 새 지문이 원본에서 벗어났을 때도 알립니다(낱말이 쉬워지거나 어려워짐, 문장이 고르게 됨, 같은 말을 돌려 씀).
    - 원본 문장과 겹치는 정도를 스크립트가 잽니다(여섯 낱말 연속, 15% 미만).
    - 정답을 가린 문제지를 다른 풀이자가 다시 풉니다. 답이 다르거나 둘이 될 수 있으면 그 문항을 다시 만듭니다.
 4. **출력**: 두 번 고쳐도 지적이 남은 문항은 빼지 않고 맨 위에 "검토 필요 문항"으로 표시합니다.
@@ -398,6 +413,17 @@ flowchart LR
 
 검사 자체도 시험했습니다. 결함 12개를 일부러 넣은 문제지에서 풀이자는 11개를 잡았고, 결함이 없는 26문항에는 지적을 내지 않았습니다.
 
+**새 지문이 원본을 얼마나 따라가는가 (0.4.2).** 같은 자리의 원본 지문과 새 지문을 하나씩 짝지어 쟀습니다. 11문항짜리 문제지 세 장을 한 번씩 돌린 33쌍입니다.
+
+| 잰 것 (지문 33개의 평균) | 원본 | 0.3.2 | 0.4.2 |
+| :- | -: | -: | -: |
+| 문장 길이 (낱말 수) | 19.7 | 19.7 | 19.2 |
+| 문장 길이의 폭 (표준편차) | 8.6 | 6.0 | 8.5 |
+| 긴 낱말(8자 이상)의 비율 | 17.1% | 9.9% | 17.1% |
+| 초등 수준 낱말의 비율 | 61.3% | 69.6% | 65.5% |
+
+0.3.2의 새 지문은 원본보다 낱말이 쉽고 문장 길이가 고르게 나왔습니다. 0.4.2는 그 차이를 대부분 줄였지만, 낱말은 아직 원본보다 조금 쉽습니다. 정답은 따로 다시 풀어 33문항 모두 정답표와 같았습니다. "초등 수준 낱말"은 2015 개정 교육과정 기본 어휘에서 초등 권장으로 표시된 낱말입니다. 스킬은 이 목록을 쓰지 않으므로 바깥에서 본 확인값입니다.
+
 **이 숫자가 보장하지 않는 것:**
 
 - 사람이 꼼꼼히 채점한 적이 없습니다. 만든 사람이 네 장을 읽고 문제를 찾지 못한 것이 전부입니다.
@@ -405,6 +431,8 @@ flowchart LR
 - 정답의 근거가 지문에 뚜렷하지 않은데 소거로 답이 나오는 문항은 검사가 놓칠 수 있습니다.
 - 위 네 장에는 지원 범위 밖 문항이 없었습니다. 어법·서술형 문항의 품질은 잰 적이 없습니다.
 - `passage` 모드와 `vocab` 모드는 몇 번 돌려 본 것이 전부입니다. 단어집의 뜻과 품사는 아무도 다시 확인하지 않습니다.
+- 위의 스무 번 측정은 0.3.1에서 한 것이고 0.4.2로 다시 하지 않았습니다. 0.4.2는 문제지 형식 따라 만들기만, 문제지마다 한 번씩 돌렸습니다.
+- 사람이 읽어서 새 지문과 원본을 가려낼 수 있는지는 시험하지 못했습니다. 같은 계열의 모델은 둘을 나란히 놓으면 가려냈습니다.
 
 > [!IMPORTANT]
 > **생성물은 초안입니다.** 학생에게 주기 전에 정답과 영어를 한 번 읽어 주세요.
@@ -413,6 +441,8 @@ flowchart LR
 
 - 같은 문제지로 여러 번 만들면 지문의 줄거리가 비슷하게 나올 수 있습니다. 문장은 달라도 이야기가 같은 경우입니다. 한 문장짜리 문항은 거의 같은 문장이 다시 나오기도 합니다.
 - 새 지문이 원본과 얼마나 닮았는지는 검사하지 않습니다. 대신 지문마다 원본과 새 글의 줄거리를 한 줄씩 나란히 적어 보여 주니, 닮은 정도는 직접 판단해 주세요.
+- 새 지문의 낱말은 원본보다 조금 쉽게 나옵니다(위 표).
+- 책에서 가져온 지문에 견주면 사람 이름, 수치, 출처가 덜 나옵니다. 지어내지 않게 했기 때문입니다.
 - 영어만 됩니다.
 - 표 머리글, 배점표 문구, 채점 기준 문단 같은 세부 모양은 원본과 조금 다르게 나옵니다.
 - 원본의 문항 번호와 따로 번호가 매겨진 어휘 표는 문항 번호 하나가 붙어 나옵니다. 배점표의 그 줄도 원본과 다르게 찍힙니다.
