@@ -12,11 +12,12 @@ file.json 하나만 주면 그 파일의 role에 맞춰 검사합니다.
   - role: generated  위에 더해 정답·해설·오답 이유의 존재와 작성 규칙(보기 길이, 정답 분포 등)을 검사합니다.
 
 --compare  두 파일을 각각 검사한 뒤, 형식이 같은지 비교합니다 (schema.md "원본과 생성물의 형식 비교").
---stats    지문 단어 수, 문단 수, 문장 평균 길이, 문장 길이의 폭(표준편차), 긴 낱말(8자 이상)의 비율,
-           낱말의 가짓수(이어진 50낱말 안에서 서로 다른 낱말의 비율), 보기 낱말 수를 문항별로 출력합니다.
+--stats    지문 단어 수, 문단 수, 문장 평균 길이, 문장 길이의 폭(표준편차), 초등 낱말의 비율(교육과정 기본 어휘에서
+           초등학교 권장으로 표시된 낱말), 낱말의 가짓수(이어진 50낱말 안에서 서로 다른 낱말의 비율),
+           보기 낱말 수를 문항별로 출력합니다.
            JSON에 적지 않고 여기서 봅니다.
            구조 검사를 하지 않으므로 수준(level)을 아직 정하지 않은 파일에도 쓸 수 있습니다.
-           .json이 아닌 글 파일을 주면 그 글의 낱말 수, 문장 평균 길이, 문장 길이의 폭, 긴 낱말의 비율, 낱말의 가짓수만 냅니다.
+           .json이 아닌 글 파일을 주면 그 글의 낱말 수, 문장 평균 길이, 문장 길이의 폭, 초등 낱말의 비율, 낱말의 가짓수만 냅니다.
 
 --words-in 입력 글에서 단어를 뽑은 단어집일 때, 표제어가 실제로 그 글에 있는지 봅니다. 못 찾은 단어는 주의로 알립니다
            (불규칙 변화형은 가려내지 못하므로 직접 확인).
@@ -58,7 +59,37 @@ SAYS_UNDERLINE = re.compile(r"밑줄|underlined", re.I)
 WORD = re.compile(r"[A-Za-z]+(?:['’\-][A-Za-z]+)*")
 MARKER = re.compile(r"\((?:[A-Za-z]|\d{1,3})\)")
 PLAIN_WORD = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)?")
-LONG_WORD = 8          # 이 글자 수 이상이면 "긴 낱말"
+VOCAB_FILE = Path(__file__).resolve().parent.parent / "assets" / "basic-vocab-kr2022.tsv"
+_VOCAB: dict[str, str] | None = None
+# 목록에 기본형만 실린 낱말의 다른 꼴
+IRREGULAR = {
+    "am": "be", "is": "be", "are": "be", "was": "be", "were": "be", "been": "be", "being": "be",
+    "has": "have", "had": "have", "does": "do", "did": "do", "done": "do", "went": "go", "gone": "go",
+    "me": "i", "my": "i", "myself": "i", "us": "we", "our": "we", "ours": "we", "ourselves": "we",
+    "your": "you", "yours": "you", "yourself": "you", "yourselves": "you",
+    "him": "he", "his": "he", "himself": "he", "her": "she", "hers": "she", "herself": "she",
+    "its": "it", "itself": "it", "them": "they", "their": "they", "theirs": "they", "themselves": "they",
+    "these": "this", "those": "that", "an": "a", "more": "much", "most": "much", "less": "little", "least": "little",
+    "better": "good", "best": "good", "worse": "bad", "worst": "bad", "further": "far", "farther": "far",
+    "cannot": "can", "can't": "can", "won't": "will", "shan't": "shall",
+    "children": "child", "men": "man", "women": "woman", "feet": "foot", "teeth": "tooth", "mice": "mouse",
+    "lives": "life", "knives": "knife", "wives": "wife", "leaves": "leaf", "selves": "self",
+    "made": "make", "took": "take", "taken": "take", "saw": "see", "seen": "see", "came": "come",
+    "gave": "give", "given": "give", "knew": "know", "known": "know", "got": "get", "gotten": "get",
+    "found": "find", "thought": "think", "told": "tell", "said": "say", "left": "leave", "felt": "feel",
+    "kept": "keep", "began": "begin", "begun": "begin", "wrote": "write", "written": "write",
+    "brought": "bring", "bought": "buy", "built": "build", "held": "hold", "met": "meet", "ran": "run",
+    "sat": "sit", "stood": "stand", "lost": "lose", "paid": "pay", "sent": "send", "spent": "spend",
+    "taught": "teach", "understood": "understand", "became": "become", "grew": "grow", "grown": "grow",
+    "led": "lead", "chose": "choose", "chosen": "choose", "spoke": "speak", "spoken": "speak",
+    "ate": "eat", "eaten": "eat", "fell": "fall", "fallen": "fall", "drew": "draw", "drawn": "draw",
+    "wore": "wear", "worn": "wear", "broke": "break", "broken": "break", "heard": "hear", "meant": "mean",
+    "won": "win", "sold": "sell", "caught": "catch", "threw": "throw", "thrown": "throw", "flew": "fly",
+    "flown": "fly", "drove": "drive", "driven": "drive", "rose": "rise", "risen": "rise", "hid": "hide",
+    "hidden": "hide", "forgot": "forget", "forgotten": "forget", "sang": "sing", "sung": "sing",
+    "swam": "swim", "swum": "swim", "slept": "sleep", "fought": "fight", "sought": "seek", "dealt": "deal",
+    "showed": "show", "shown": "show", "lay": "lie", "lain": "lie", "laid": "lay", "bore": "bear", "borne": "bear",
+}
 COMBO_SPLIT = re.compile(r"\s*[–—－]\s*|\s+-\s+")
 
 
@@ -84,17 +115,75 @@ def sentence_spread(lengths: list[int]) -> float | None:
     return statistics.pstdev(lengths) if len(lengths) >= 4 else None
 
 
-def long_word_counts(it: dict) -> tuple[int, int]:
-    """(8자 이상인 낱말 수, 낱말 수). 붙임표로 이은 말은 조각마다 따로 센다."""
+def basic_vocab() -> dict[str, str]:
+    """교육과정 기본 어휘 목록(낱말 → 등급). 파일이 없으면 빈 사전이고, 낱말 등급에 딸린 값은 재지 않는다."""
+    global _VOCAB
+    if _VOCAB is None:
+        _VOCAB = {}
+        if VOCAB_FILE.exists():
+            for line in VOCAB_FILE.read_text(encoding="utf-8").splitlines():
+                if line and not line.startswith("#") and "\t" in line:
+                    w, b = line.split("\t")[:2]
+                    _VOCAB.setdefault(w.strip().lower(), b.strip())
+    return _VOCAB
+
+
+def vocab_band(word: str) -> str | None:
+    """낱말의 등급(1e, 2c, 3s). 목록에 없으면 None. 목록에 있는 기본형을 찾아본다(굴절형, 줄임말)."""
+    known = basic_vocab()
+    w = word.lower().replace("’", "'")
+    if w in known:
+        return known[w]
+    if w in IRREGULAR:
+        return known.get(IRREGULAR[w])
+    if w.endswith("n't"):
+        w = w[:-3]
+    else:
+        w = re.sub(r"'(s|d|ll|re|ve|m)$", "", w)
+    if w in known:
+        return known[w]
+    if w in IRREGULAR:
+        return known.get(IRREGULAR[w])
+    for suf, reps in (("ies", ["y"]), ("ves", ["f", "fe"]), ("es", ["", "e"]), ("s", [""]),
+                      ("ied", ["y"]), ("ed", ["", "e"]), ("ing", ["", "e"]),
+                      ("ier", ["y"]), ("iest", ["y"]), ("er", ["", "e"]), ("est", ["", "e"]),
+                      ("ily", ["y"]), ("ly", [""])):
+        if w.endswith(suf) and len(w) - len(suf) >= 2:
+            stem = w[: -len(suf)]
+            cands = [stem + r for r in reps]
+            if len(stem) >= 3 and stem[-1] == stem[-2]:  # running → run
+                cands.append(stem[:-1])
+            for c in cands:
+                if c in known:
+                    return known[c]
+    return None
+
+
+def vocab_counts(it: dict) -> tuple[int, int, int]:
+    """(초등 낱말 수, 목록 밖 낱말 수, 센 낱말 수). 문장 가운데에서 대문자로 시작하고 목록에 없는 낱말
+    (사람·곳의 이름, 줄임말)은 세지 않는다. 교육과정도 고유명사는 어휘 수에 넣지 않는다."""
     text = MARKER.sub(" ", " ".join(x for x in (it.get("given"), it.get("passage")) if x))
-    words = PLAIN_WORD.findall(text)
-    return sum(1 for w in words if len(w.replace("'", "").replace("’", "")) >= LONG_WORD), len(words)
+    elem = off = total = 0
+    for sent in re.split(r"(?<=[.!?])\s+", text):
+        for i, m in enumerate(PLAIN_WORD.finditer(sent)):
+            w = m.group()
+            band = vocab_band(w)
+            if band is None and i > 0 and w[0].isupper():
+                continue
+            total += 1
+            if band == "1e":
+                elem += 1
+            elif band is None:
+                off += 1
+    return elem, off, total
 
 
-def long_word_share(it: dict) -> float | None:
-    """긴 낱말의 비율. 글이 60낱말보다 짧으면 재지 않는다(낱말 몇 개에 값이 크게 흔들린다)."""
-    k, n = long_word_counts(it)
-    return k / n if n >= 60 else None
+def elementary_share(it: dict) -> float | None:
+    """초등 낱말의 비율. 글이 60낱말보다 짧거나 어휘 목록이 없으면 재지 않는다."""
+    if not basic_vocab():
+        return None
+    elem, _, total = vocab_counts(it)
+    return elem / total if total >= 60 else None
 
 
 def word_variety(it: dict, window: int = 50) -> float | None:
@@ -631,14 +720,10 @@ def compare_errors(src: dict, gen: dict) -> list[str]:
                 elif sd_b > sd_a * 1.6 and sd_b - sd_a >= 2:
                     WARNINGS.append(f"{tag}: 문장 길이의 폭(표준편차) {sd_a:.1f} → {sd_b:.1f}. 문장 길이가 원본보다 들쭉날쭉함. "
                                     "원본이 고른 글이면 새 지문도 고르게 씀")
-            lw_a, lw_b = long_word_share(a), long_word_share(b)
-            if lw_a is not None and lw_b is not None:
-                if lw_a - lw_b >= 0.04 and lw_b < lw_a * 0.7:
-                    WARNINGS.append(f"{tag}: 긴 낱말(8자 이상) 비율 {lw_a:.0%} → {lw_b:.0%}. 낱말이 원본보다 쉬워졌음 "
-                                    "(references/subject-english.md 3절)")
-                elif lw_b - lw_a >= 0.05 and lw_b > lw_a * 1.35:
-                    WARNINGS.append(f"{tag}: 긴 낱말(8자 이상) 비율 {lw_a:.0%} → {lw_b:.0%}. 낱말이 원본보다 어려워졌음 "
-                                    "(references/subject-english.md 3절)")
+            el_a, el_b = elementary_share(a), elementary_share(b)
+            if el_a is not None and el_b is not None and abs(el_b - el_a) >= 0.06:
+                how = "쉬운 낱말이 원본보다 많음. 낱말이 쉬워졌음" if el_b > el_a else "쉬운 낱말이 원본보다 적음. 낱말이 어려워졌음"
+                WARNINGS.append(f"{tag}: 초등 낱말 비율 {el_a:.0%} → {el_b:.0%}. {how} (references/subject-english.md 3절)")
             wv_a, wv_b = word_variety(a), word_variety(b)
             if wv_a is not None and wv_b is not None and wv_b - wv_a >= 0.06:
                 WARNINGS.append(f"{tag}: 낱말의 가짓수 {wv_a:.2f} → {wv_b:.2f}. 같은 대상을 여러 낱말로 돌려 썼음. "
@@ -663,8 +748,11 @@ def all_sentence_lengths(exam: dict) -> list[int]:
     return out
 
 
-def all_long_word_share(exam: dict) -> float | None:
-    k = n = 0
+def all_vocab_shares(exam: dict) -> tuple[float, float] | None:
+    """문제지 전체의 (초등 낱말 비율, 목록 밖 낱말 비율). 한 문장짜리 문항은 뺀다."""
+    if not basic_vocab():
+        return None
+    e = o = n = 0
     seen: set[str] = set()
     for it in exam.get("items", []):
         g = it.get("passage_group")
@@ -672,10 +760,10 @@ def all_long_word_share(exam: dict) -> float | None:
             continue
         if g:
             seen.add(g)
-        a, b = long_word_counts(it)
-        if b >= 25:  # 한 문장짜리 문항은 뺀다
-            k, n = k + a, n + b
-    return k / n if n >= 100 else None
+        a, b, c = vocab_counts(it)
+        if c >= 25:
+            e, o, n = e + a, o + b, n + c
+    return (e / n, o / n) if n >= 100 else None
 
 
 def all_word_variety(exam: dict) -> float | None:
@@ -700,7 +788,7 @@ def stats(exam: dict) -> None:
           f"보기 표기 {exam.get('option_marker', '?')}, 수준 {exam.get('source_level', '미정')}]")
     seen: set[str] = set()
     all_sent: list[int] = []
-    print(f"{'id':>3}  {'type/subtype':<26} {'지문':>5} {'문단':>4} {'문장평균':>7} {'문장폭':>6} {'긴낱말':>6} {'가짓수':>6}  보기 낱말 수")
+    print(f"{'id':>3}  {'type/subtype':<26} {'지문':>5} {'문단':>4} {'문장평균':>7} {'문장폭':>6} {'초등낱말':>7} {'가짓수':>6}  보기 낱말 수")
     for it in exam.get("items", []):
         g = it.get("passage_group")
         sents = sentence_lengths(it)
@@ -709,9 +797,9 @@ def stats(exam: dict) -> None:
         if g:
             seen.add(g)
         avg = f"{sum(sents) / len(sents):.1f}" if sents else "-"
-        sd, lw, wv = sentence_spread(sents), long_word_share(it), word_variety(it)
+        sd, el, wv = sentence_spread(sents), elementary_share(it), word_variety(it)
         sd_s = f"{sd:.1f}" if sd is not None else "-"
-        lw_s = f"{lw:.0%}" if lw is not None else "-"
+        el_s = f"{el:.0%}" if el is not None else "-"
         wv_s = f"{wv:.2f}" if wv is not None else "-"
         opts = it.get("options")
         o = str([opt_len(x) for x in opts]) if opts else ""
@@ -730,20 +818,20 @@ def stats(exam: dict) -> None:
             extra += f"  지원 범위 밖({it.get('other_label', '?')})"
         kind = f"{it.get('type', '?')}/{it.get('subtype', '?')}"
         print(f"{it.get('id', '?'):>3}  {kind:<26} {passage_words(it) or '-':>5} {paragraph_count(it) or '-':>4} {avg:>7} "
-              f"{sd_s:>6} {lw_s:>6} {wv_s:>6}  "
+              f"{sd_s:>6} {el_s:>7} {wv_s:>6}  "
               f"{o}{extra}{'  [' + g + ']' if g else ''}")
     if all_sent:
         print(f"\n전체 문장 평균 길이 {sum(all_sent) / len(all_sent):.1f}단어 ({len(all_sent)}문장). "
               "수준 판단은 references/subject-english.md 1절 참고")
-    lw_all = all_long_word_share(exam)
-    if lw_all is not None:
-        print(f"전체 긴 낱말(8자 이상) 비율 {lw_all:.1%}")
+    vs = all_vocab_shares(exam)
+    if vs is not None:
+        print(f"전체 초등 낱말 비율 {vs[0]:.1%}, 기본 어휘 목록 밖 낱말 비율 {vs[1]:.1%}")
     print("지문 단어 수는 영어 낱말만 셉니다(주어진 글 포함, 빈칸·기호·각주 제외). 생성물의 목표는 이 값의 ±20%입니다.")
     wv_all = all_word_variety(exam)
     if wv_all is not None:
         print(f"전체 낱말의 가짓수 {wv_all:.3f}")
-    print("문장폭은 문장 길이의 표준편차(문장 넷 이상), 긴낱말은 8자 이상인 낱말의 비율(60낱말 이상), "
-          "가짓수는 이어진 50낱말 안에서 서로 다른 낱말의 비율(100낱말 이상)입니다.")
+    print("문장폭은 문장 길이의 표준편차(문장 넷 이상), 초등낱말은 교육과정 기본 어휘에서 초등학교 권장인 낱말의 비율"
+          "(60낱말 이상, 이름은 빼고 셈), 가짓수는 이어진 50낱말 안에서 서로 다른 낱말의 비율(100낱말 이상)입니다.")
     print("새 지문은 세 값을 원본과 같게 맞춥니다. 모자라도 넘쳐도 안 됩니다(references/subject-english.md 2절, 3절).")
 
 
@@ -777,8 +865,8 @@ def main() -> int:
                 print(f"읽을 수 없음: {args[1]}: {e}", file=sys.stderr)
                 return 1
             sents = sentence_lengths({"passage": text})
-            sd, lw, wv = sentence_spread(sents), long_word_share({"passage": text}), word_variety({"passage": text})
-            more = ((f", 문장 길이의 폭 {sd:.1f}" if sd is not None else "") + (f", 긴 낱말 비율 {lw:.0%}" if lw is not None else "")
+            sd, el, wv = sentence_spread(sents), elementary_share({"passage": text}), word_variety({"passage": text})
+            more = ((f", 문장 길이의 폭 {sd:.1f}" if sd is not None else "") + (f", 초등 낱말 비율 {el:.0%}" if el is not None else "")
                     + (f", 낱말의 가짓수 {wv:.2f}" if wv is not None else ""))
             print(f"{args[1]}: 영어 낱말 {len(en_words(text))}개, 문장 {len(sents)}개, "
                   f"문장 평균 길이 {sum(sents) / len(sents):.1f}단어{more}" if sents else f"{args[1]}: 영어 문장을 찾지 못함")
@@ -799,16 +887,13 @@ def main() -> int:
                 ma, mb = sum(a) / len(a), sum(b) / len(b)
                 print(f"참고: 문제지 전체 문장 평균 길이 {ma:.1f} → {mb:.1f}단어 ({(mb - ma) / ma:+.0%}). "
                       "한 문장짜리 문항은 문항별 주의에 걸리지 않으므로 이 값으로 봅니다.")
-            la, lb = all_long_word_share(src), all_long_word_share(gen)
-            if la is not None and lb is not None:
-                print(f"참고: 문제지 전체 긴 낱말(8자 이상) 비율 {la:.1%} → {lb:.1%} (원본의 {lb / la:.2f}배). "
-                      "목표는 0.85~1.15배입니다.")
-                if lb < la * 0.85 and la - lb >= 0.02:
-                    WARNINGS.append(f"문제지 전체: 긴 낱말 비율 {la:.1%} → {lb:.1%} (원본의 {lb / la:.2f}배). "
-                                    "지문마다는 걸리지 않아도 전체로 쉬워졌음")
-                elif lb > la * 1.15 and lb - la >= 0.02:
-                    WARNINGS.append(f"문제지 전체: 긴 낱말 비율 {la:.1%} → {lb:.1%} (원본의 {lb / la:.2f}배). "
-                                    "지문마다는 걸리지 않아도 전체로 어려워졌음")
+            sa, sb = all_vocab_shares(src), all_vocab_shares(gen)
+            if sa is not None and sb is not None:
+                print(f"참고: 문제지 전체 초등 낱말 비율 {sa[0]:.1%} → {sb[0]:.1%}, 기본 어휘 목록 밖 낱말 비율 {sa[1]:.1%} → {sb[1]:.1%}. "
+                      "초등 낱말 비율의 목표는 원본 ±2.5%p입니다.")
+                if abs(sb[0] - sa[0]) >= 0.025:
+                    how = "쉬워졌음" if sb[0] > sa[0] else "어려워졌음"
+                    WARNINGS.append(f"문제지 전체: 초등 낱말 비율 {sa[0]:.1%} → {sb[0]:.1%}. 지문마다는 걸리지 않아도 전체로 {how}")
             va, vb = all_word_variety(src), all_word_variety(gen)
             if va is not None and vb is not None:
                 print(f"참고: 문제지 전체 낱말의 가짓수 {va:.3f} → {vb:.3f}. 원본보다 0.025 넘게 높으면 같은 말을 돌려 쓴 것입니다.")

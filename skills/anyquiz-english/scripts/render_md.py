@@ -3,6 +3,7 @@
 
 사용법:
     python3 render_md.py generated.json [out.md] [--paper-only]
+    python3 render_md.py generated.json [tasks.md] --option-tasks
 
 - 머리: 제목, 이름·날짜·점수 줄, 영역별 배점표(sections가 있을 때). 배점이 하나도 없으면 점수 칸과 배점표를 뺍니다.
 - 지문·발문의 __밑줄__은 <u>밑줄</u>로, **굵게**는 그대로 냅니다.
@@ -14,6 +15,9 @@
 - 유형별 출력은 references/schema.md "유형별 담는 법"을 따릅니다.
   (insertion·irrelevant는 보기 목록을 찍지 않음, 짝짓기는 표, word-bank는 보기 상자 등)
 - --paper-only: 정답·해설 없이 문제지만 냅니다. 독립 풀이(검증 단계)에 넘길 때 씁니다.
+- --option-tasks: 오답을 따로 다시 쓸 문항의 과제지를 냅니다(생성 단계의 "오답 다시 쓰기"). 문항마다 id, 유형, 발문,
+  지문, 정답, 쓸 오답 수, 보기 언어만 있고 지금의 오답은 없습니다. 대상은 reading의 main-idea, title,
+  blank-inference, implied-meaning, inference 가운데 보기가 글인 객관식입니다. 대상이 없으면 그렇게 알립니다.
 
 export_docx.py가 이 파일의 build_blocks()를 불러 같은 구조로 DOCX를 만듭니다.
 """
@@ -377,6 +381,40 @@ def to_markdown(blocks: list[dict]) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
+OPTION_TASK_SUBTYPES = {"main-idea", "title", "blank-inference", "implied-meaning", "inference"}
+
+
+def option_tasks(exam: dict) -> tuple[str, int]:
+    """오답을 따로 다시 쓸 문항의 과제지. (글, 문항 수)를 돌려준다. 지금의 오답은 싣지 않는다."""
+    def one_line(text) -> str:
+        return re.sub(r"\s+", " ", str(text or "")).strip()
+
+    def stem_of(it: dict) -> str:
+        s = one_line(it.get("stem")) or one_line(it.get("group_instruction"))
+        if not s:
+            for sec in exam.get("sections") or []:
+                if sec.get("first", 0) <= it["id"] <= sec.get("last", -1) and sec.get("instruction"):
+                    s = one_line(sec["instruction"])
+                    break
+        return s
+
+    blocks = []
+    for it in exam.get("items", []):
+        opts, a = it.get("options") or [], it.get("answer")
+        if it.get("type") != "reading" or it.get("subtype") not in OPTION_TASK_SUBTYPES:
+            continue
+        if len(opts) < 3 or isinstance(a, bool) or not isinstance(a, int) or not 0 <= a < len(opts):
+            continue
+        lang = {"ko": "한국어", "en": "영어"}.get(it.get("option_language"), "정답과 같은 언어")
+        b = [f"[문항 {it['id']}]", f"유형: {it['type']}/{it['subtype']}",
+             f"발문: {stem_of(it) or '(없음)'}", f"지문: {one_line(it.get('passage')) or '(없음)'}"]
+        if it.get("prompt_text"):
+            b.append(f"제시문: {one_line(it['prompt_text'])}")
+        b += [f"정답: {one_line(opts[a])}", f"쓸 오답 수: {len(opts) - 1}", f"보기 언어: {lang}"]
+        blocks.append("\n".join(b))
+    return "\n\n".join(blocks) + ("\n" if blocks else ""), len(blocks)
+
+
 def main() -> int:
     flags = [a for a in sys.argv[1:] if a.startswith("-")]
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
@@ -391,6 +429,17 @@ def main() -> int:
     if exam.get("schema_version") != 2:
         print("schema_version 2가 아닙니다. references/schema.md를 따라 다시 작성하세요.", file=sys.stderr)
         return 1
+    if "--option-tasks" in flags:
+        text, count = option_tasks(exam)
+        if not count:
+            print("오답을 따로 다시 쓸 문항이 없습니다.")
+            return 0
+        if len(args) >= 2:
+            Path(args[1]).write_text(text, encoding="utf-8")
+            print(f"저장: {args[1]} (문항 {count}개)")
+        else:
+            print(text, end="")
+        return 0
     md = to_markdown(build_blocks(exam, paper_only="--paper-only" in flags))
     if len(args) >= 2:
         Path(args[1]).write_text(md, encoding="utf-8")
