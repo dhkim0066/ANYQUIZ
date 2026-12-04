@@ -1,0 +1,14 @@
+{
+  "name": "anyquiz",
+  "description": "ANYQUIZ: English test paper generator",
+  "owner": {
+    "name": "donghyun"
+  },
+  "plugins": [
+    {
+      "name": "anyquiz",
+      "source": "./",
+      "description": "Turns an English test paper into a new paper in the same format, with answers and explanations."
+    }
+  ]
+}

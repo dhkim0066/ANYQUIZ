@@ -81,12 +81,33 @@ You do not need to install Python. The scripts run in Claude's own sandbox.
 
 <br/>
 
+**As a plugin (recommended).** In a Claude Code session, run:
+
+```
+/plugin install anyquiz --marketplace dhkim0066/ANYQUIZ
+```
+
+Or from your shell:
+
+```bash
+claude plugin marketplace add dhkim0066/ANYQUIZ
+claude plugin install anyquiz@anyquiz
+```
+
+Then install the libraries the scripts use. Claude Code runs them with your own Python.
+
+```bash
+pip install -U "pdfplumber>=0.11.9" "pypdf>=6.21.4" jsonschema python-docx
+```
+
+In a session, type `/anyquiz:anyquiz-english` or ask in plain words, for example "Make a new paper in the same format as this one." To get a newer version later, run `claude plugin update anyquiz@anyquiz`.
+
+**As a project skill.** If you would rather keep the skill inside one project, clone the repository and link the skill folder from that project.
+
 ```bash
 git clone https://github.com/dhkim0066/ANYQUIZ.git
 pip install -U "pdfplumber>=0.11.9" "pypdf>=6.21.4" jsonschema python-docx
 ```
-
-Link the skill folder from the project where you want to use it.
 
 ```bash
 mkdir -p .claude/skills
@@ -100,7 +121,7 @@ mkdir .claude\skills
 mklink /J .claude\skills\anyquiz-english C:\path\to\ANYQUIZ\skills\anyquiz-english
 ```
 
-In a session, type `/anyquiz-english` or ask in plain words, for example "Make a new paper in the same format as this one."
+With this method the command is `/anyquiz-english`.
 
 > [!WARNING]
 > **The version floors are there for a reason.** Older versions of the PDF library (pdfminer.six, used by pdfplumber) have a flaw that lets a crafted PDF run arbitrary code (CVE-2025-64512). If you installed these libraries earlier, upgrade with the command above, especially before opening PDFs you received from someone else.
@@ -123,7 +144,7 @@ cp -r /path/to/ANYQUIZ/skills/anyquiz-english .agents/skills/
 
 <br/>
 
-Development and measurement were done in Claude Code on Windows. In the Claude app, one paper has been generated end to end from an uploaded zip (PDF in, Word out). It has not been installed in Codex yet.
+Development and measurement were done in Claude Code on Windows. Installing as a plugin from this repository was checked on Claude Code 2.1.336. In the Claude app, one paper has been generated end to end from an uploaded zip (PDF in, Word out). It has not been installed in Codex yet.
 
 ## How to use
 
@@ -239,6 +260,7 @@ This skill is a tool for making practice and test variations from **material you
 
 | Path | Contents |
 | :- | :- |
+| [`.claude-plugin/`](.claude-plugin/) | Plugin manifest and marketplace file, so Claude Code can install the repository as a plugin |
 | [`skills/anyquiz-english/`](skills/anyquiz-english/) | The skill: `SKILL.md`, writing rules (`references/`), scripts (`scripts/`), the DOCX template and the curriculum word list (`assets/`) |
 | [`docs/measurement.md`](docs/measurement.md) | Measurement method and results (Korean) |
 
@@ -307,12 +329,33 @@ Python을 설치할 필요가 없습니다. 스크립트는 Claude 쪽 실행 �
 
 <br/>
 
+**플러그인으로 설치 (권장).** Claude Code 세션에서 이렇게 칩니다.
+
+```
+/plugin install anyquiz --marketplace dhkim0066/ANYQUIZ
+```
+
+셸에서 하려면 이렇게 합니다.
+
+```bash
+claude plugin marketplace add dhkim0066/ANYQUIZ
+claude plugin install anyquiz@anyquiz
+```
+
+그다음 스크립트가 쓰는 라이브러리를 설치합니다. Claude Code는 스크립트를 내 컴퓨터의 Python으로 돌립니다.
+
+```bash
+pip install -U "pdfplumber>=0.11.9" "pypdf>=6.21.4" jsonschema python-docx
+```
+
+세션에서 `/anyquiz:anyquiz-english`를 치거나 "이 문제지와 같은 형식으로 새 문제지 만들어 줘"처럼 말하면 됩니다. 나중에 새 버전을 받으려면 `claude plugin update anyquiz@anyquiz`를 실행합니다.
+
+**프로젝트 스킬로 쓰기.** 한 프로젝트 안에만 두고 싶으면 저장소를 받아 그 프로젝트에서 스킬 폴더를 연결합니다.
+
 ```bash
 git clone https://github.com/dhkim0066/ANYQUIZ.git
 pip install -U "pdfplumber>=0.11.9" "pypdf>=6.21.4" jsonschema python-docx
 ```
-
-쓰려는 프로젝트 폴더에서 스킬 폴더를 연결합니다.
 
 ```bash
 mkdir -p .claude/skills
@@ -326,7 +369,7 @@ mkdir .claude\skills
 mklink /J .claude\skills\anyquiz-english C:\경로\ANYQUIZ\skills\anyquiz-english
 ```
 
-세션에서 `/anyquiz-english`를 치거나 "이 문제지와 같은 형식으로 새 문제지 만들어 줘"처럼 말하면 됩니다.
+이 방법에서는 명령이 `/anyquiz-english`입니다.
 
 > [!WARNING]
 > **버전을 적은 까닭이 있습니다.** PDF를 읽는 라이브러리(pdfplumber가 쓰는 pdfminer.six)의 옛 버전에는 조작된 PDF를 열면 임의 코드가 실행되는 결함(CVE-2025-64512)이 있습니다. 예전에 설치해 둔 것이 있으면 위 명령으로 올려 주세요. 남에게 받은 PDF를 넣을 때 특히 그렇습니다.
@@ -349,7 +392,7 @@ cp -r /경로/ANYQUIZ/skills/anyquiz-english .agents/skills/
 
 <br/>
 
-개발과 측정은 Claude Code(Windows)에서 했습니다. Claude 앱에서는 zip을 올려 문제지 한 장을 끝까지 만들어 본 것이 한 번입니다(PDF 입력, Word 출력). Codex에서는 아직 설치해 보지 않았습니다.
+개발과 측정은 Claude Code(Windows)에서 했습니다. 이 저장소를 플러그인으로 설치하는 것은 Claude Code 2.1.336에서 확인했습니다. Claude 앱에서는 zip을 올려 문제지 한 장을 끝까지 만들어 본 것이 한 번입니다(PDF 입력, Word 출력). Codex에서는 아직 설치해 보지 않았습니다.
 
 ## 쓰는 법
 
@@ -465,6 +508,7 @@ flowchart LR
 
 | 경로 | 내용 |
 | :- | :- |
+| [`.claude-plugin/`](.claude-plugin/) | 플러그인 설명 파일과 마켓플레이스 파일. Claude Code가 이 저장소를 플러그인으로 설치할 때 읽습니다 |
 | [`skills/anyquiz-english/`](skills/anyquiz-english/) | 스킬 본체. `SKILL.md`, 작성 규칙(`references/`), 스크립트(`scripts/`), DOCX 템플릿과 교육과정 어휘 목록(`assets/`) |
 | [`docs/measurement.md`](docs/measurement.md) | 측정 방법과 결과 |
 

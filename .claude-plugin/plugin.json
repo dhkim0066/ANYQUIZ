@@ -1,0 +1,14 @@
+{
+  "name": "anyquiz",
+  "displayName": "ANYQUIZ",
+  "version": "0.4.4",
+  "description": "Turns an English test paper into a new paper in the same format, with answers and explanations. Also writes items from a passage you give it, or a vocabulary list. Supports cloze, vocabulary, and reading items, including Korean high school exam formats.",
+  "author": {
+    "name": "donghyun",
+    "url": "https://github.com/dhkim0066"
+  },
+  "homepage": "https://github.com/dhkim0066/ANYQUIZ",
+  "repository": "https://github.com/dhkim0066/ANYQUIZ",
+  "license": "MIT",
+  "keywords": ["english", "quiz", "exam", "worksheet", "test-generation", "education", "korean"]
+}
